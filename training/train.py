@@ -59,6 +59,7 @@ class TrainConfig:
     seed: int = 42
     device: str = ""                 # empty -> cuda if available
     max_batches: int = 0             # >0 limits batches per epoch (quick smoke tests)
+    resume: bool = False             # continue from out_dir/last_model.pth if it exists
 
 
 def confusion_matrix(pred: torch.Tensor, target: torch.Tensor, num_classes: int, ignore_index: int) -> torch.Tensor:
@@ -143,8 +144,18 @@ def train(cfg: TrainConfig) -> dict:
     scaler = torch.amp.GradScaler(device.type, enabled=device.type == "cuda")
 
     print(f"Device: {device} | train patches: {len(train_ds)} | val patches: {len(val_ds)}")
-    history, best_miou, best_epoch, stale = [], -1.0, 0, 0
-    for epoch in range(1, cfg.epochs + 1):
+    history, best_miou, best_epoch, stale, start = [], -1.0, 0, 0, 1
+    last_path = out_dir / "last_model.pth"
+    if cfg.resume and last_path.exists():  # continue an interrupted run from its last finished epoch
+        ck = torch.load(last_path, map_location=device, weights_only=False)
+        model.load_state_dict(ck["model_state"])
+        optimizer.load_state_dict(ck["optimizer_state"])
+        scheduler.load_state_dict(ck["scheduler_state"])
+        scaler.load_state_dict(ck["scaler_state"])
+        history, best_miou, best_epoch, stale = ck["history"], ck["best_miou"], ck["best_epoch"], ck["stale"]
+        start = ck["epoch"] + 1
+        print(f"Resuming from epoch {start} (best val mIoU so far {best_miou:.4f})")
+    for epoch in range(start, cfg.epochs + 1):
         t0 = time.time()
         tr = run_epoch(model, train_dl, criterion, device, cfg, optimizer, scaler)
         va = run_epoch(model, val_dl, criterion, device, cfg)
@@ -169,7 +180,9 @@ def train(cfg: TrainConfig) -> dict:
             torch.save(ckpt, out_dir / "best_model.pth")
         else:
             stale += 1
-        torch.save(ckpt, out_dir / "last_model.pth")
+        torch.save({**ckpt, "optimizer_state": optimizer.state_dict(), "scheduler_state": scheduler.state_dict(),
+                    "scaler_state": scaler.state_dict(), "history": history, "best_miou": best_miou,
+                    "best_epoch": best_epoch, "stale": stale}, last_path)
         _save_history(history, out_dir)
         if cfg.patience and stale >= cfg.patience:
             print(f"Early stopping: no val mIoU gain for {cfg.patience} epochs.")

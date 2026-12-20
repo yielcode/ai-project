@@ -32,6 +32,9 @@ pip install albumentations pandas
 python -m training.train --member1-dir "D:/path/to/Member1_Final_Handover" --epochs 50 --lr 1e-4 --batch-size 4
 ```
 
+If training stops (laptop restart, crash), run the same command again with `--resume true`
+and it continues from the last finished epoch.
+
 This uses her `LoveDADataset` and `clean_patch_manifest.csv`, so normalisation, augmentation
 and the excluded fully-ignored patches are exactly the same as for the DeepLabV3+ baseline.
 Classes: 0 vegetation, 1 water, 2 roads, 3 buildings, 4 bare soil, 255 ignored.
