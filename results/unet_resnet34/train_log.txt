@@ -1,0 +1,50 @@
+Device: cuda | train patches: 11568 | val patches: 2476
+Epoch   1 | train loss 1.0390 | val loss 0.6460 | val mIoU 0.7316 | val acc 0.8815 | 804.2s
+Epoch   2 | train loss 0.7333 | val loss 0.5437 | val mIoU 0.7637 | val acc 0.9025 | 827.7s
+Epoch   3 | train loss 0.6524 | val loss 0.5639 | val mIoU 0.7553 | val acc 0.8947 | 850.4s
+Epoch   4 | train loss 0.6025 | val loss 0.5666 | val mIoU 0.7623 | val acc 0.8943 | 850.1s
+Epoch   5 | train loss 0.5652 | val loss 0.5179 | val mIoU 0.7770 | val acc 0.9051 | 853.4s
+Epoch   6 | train loss 0.5446 | val loss 0.5045 | val mIoU 0.7849 | val acc 0.9078 | 879.1s
+Epoch   7 | train loss 0.5303 | val loss 0.5001 | val mIoU 0.7769 | val acc 0.9051 | 853.8s
+Epoch   8 | train loss 0.4956 | val loss 0.4684 | val mIoU 0.7960 | val acc 0.9129 | 833.8s
+Epoch   9 | train loss 0.4895 | val loss 0.4482 | val mIoU 0.8041 | val acc 0.9186 | 866.2s
+Epoch  10 | train loss 0.4729 | val loss 0.4498 | val mIoU 0.8060 | val acc 0.9191 | 847.6s
+Epoch  11 | train loss 0.4664 | val loss 0.4763 | val mIoU 0.7970 | val acc 0.9137 | 857.6s
+Epoch  12 | train loss 0.4557 | val loss 0.4428 | val mIoU 0.8084 | val acc 0.9205 | 905.5s
+Epoch  13 | train loss 0.4377 | val loss 0.4354 | val mIoU 0.8128 | val acc 0.9219 | 879.1s
+Epoch  14 | train loss 0.4212 | val loss 0.4362 | val mIoU 0.8084 | val acc 0.9188 | 861.9s
+Epoch  15 | train loss 0.4149 | val loss 0.4447 | val mIoU 0.8038 | val acc 0.9174 | 829.2s
+Epoch  16 | train loss 0.4040 | val loss 0.4307 | val mIoU 0.8112 | val acc 0.9217 | 775.4s
+Epoch  17 | train loss 0.3974 | val loss 0.4306 | val mIoU 0.8002 | val acc 0.9213 | 764.8s
+Epoch  18 | train loss 0.3480 | val loss 0.3875 | val mIoU 0.8277 | val acc 0.9291 | 764.9s
+Epoch  19 | train loss 0.3270 | val loss 0.3879 | val mIoU 0.8266 | val acc 0.9289 | 772.0s
+Epoch  20 | train loss 0.3227 | val loss 0.3956 | val mIoU 0.8303 | val acc 0.9298 | 785.9s
+Epoch  21 | train loss 0.3210 | val loss 0.3789 | val mIoU 0.8298 | val acc 0.9300 | 770.9s
+Epoch  22 | train loss 0.3084 | val loss 0.3990 | val mIoU 0.8274 | val acc 0.9297 | 773.4s
+Epoch  23 | train loss 0.3000 | val loss 0.3935 | val mIoU 0.8223 | val acc 0.9287 | 763.9s
+Epoch  24 | train loss 0.2922 | val loss 0.3672 | val mIoU 0.8346 | val acc 0.9324 | 792.4s
+Epoch  25 | train loss 0.2890 | val loss 0.3785 | val mIoU 0.8341 | val acc 0.9312 | 805.1s
+Epoch  26 | train loss 0.2809 | val loss 0.4179 | val mIoU 0.8146 | val acc 0.9213 | 777.5s
+(training interrupted after epoch 26 and resumed)
+Device: cuda | train patches: 11568 | val patches: 2476
+Resuming from epoch 27 (best val mIoU so far 0.8346)
+Epoch  27 | train loss 0.2787 | val loss 0.3877 | val mIoU 0.8258 | val acc 0.9288 | 873.0s
+Epoch  28 | train loss 0.2715 | val loss 0.3909 | val mIoU 0.8255 | val acc 0.9301 | 961.7s
+Epoch  29 | train loss 0.2441 | val loss 0.3723 | val mIoU 0.8353 | val acc 0.9336 | 947.6s
+Epoch  30 | train loss 0.2356 | val loss 0.3699 | val mIoU 0.8383 | val acc 0.9348 | 882.5s
+Epoch  31 | train loss 0.2260 | val loss 0.3731 | val mIoU 0.8325 | val acc 0.9328 | 836.7s
+Epoch  32 | train loss 0.2279 | val loss 0.3757 | val mIoU 0.8321 | val acc 0.9326 | 801.5s
+Epoch  33 | train loss 0.2202 | val loss 0.3717 | val mIoU 0.8371 | val acc 0.9341 | 711.9s
+Epoch  34 | train loss 0.2162 | val loss 0.3664 | val mIoU 0.8404 | val acc 0.9351 | 699.1s
+Epoch  35 | train loss 0.2095 | val loss 0.3887 | val mIoU 0.8336 | val acc 0.9331 | 696.8s
+Epoch  36 | train loss 0.2022 | val loss 0.3734 | val mIoU 0.8385 | val acc 0.9350 | 694.4s
+Epoch  37 | train loss 0.2015 | val loss 0.3800 | val mIoU 0.8319 | val acc 0.9324 | 706.8s
+Epoch  38 | train loss 0.1971 | val loss 0.3878 | val mIoU 0.8314 | val acc 0.9322 | 693.1s
+Epoch  39 | train loss 0.1867 | val loss 0.3807 | val mIoU 0.8297 | val acc 0.9313 | 697.6s
+Epoch  40 | train loss 0.1799 | val loss 0.3773 | val mIoU 0.8357 | val acc 0.9337 | 690.2s
+Epoch  41 | train loss 0.1791 | val loss 0.4034 | val mIoU 0.8270 | val acc 0.9307 | 689.3s
+Epoch  42 | train loss 0.1751 | val loss 0.3822 | val mIoU 0.8316 | val acc 0.9320 | 689.5s
+Epoch  43 | train loss 0.1676 | val loss 0.3782 | val mIoU 0.8375 | val acc 0.9349 | 689.5s
+Epoch  44 | train loss 0.1692 | val loss 0.3839 | val mIoU 0.8378 | val acc 0.9349 | 697.8s
+Early stopping: no val mIoU gain for 10 epochs.
+Best val mIoU 0.8404 at epoch 34. Saved to runs\unet_full
