@@ -1,0 +1,29 @@
+{
+  "member1_dir": "D:\\UPM\\SEM 7\\AI\\assignment AI\\Member1_Final_Handover",
+  "data_root": "data/processed",
+  "out_dir": "runs/unet_full",
+  "num_classes": 5,
+  "class_names": [
+    "vegetation",
+    "water",
+    "roads",
+    "buildings",
+    "bare_soil"
+  ],
+  "epochs": 50,
+  "batch_size": 4,
+  "lr": 0.0001,
+  "weight_decay": 0.0,
+  "ce_weight": 1.0,
+  "dice_weight": 1.0,
+  "ignore_index": 255,
+  "pretrained": true,
+  "normalize": true,
+  "augment": true,
+  "num_workers": 4,
+  "patience": 10,
+  "seed": 42,
+  "device": "",
+  "max_batches": 0,
+  "resume": true
+}
