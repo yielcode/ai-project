@@ -59,7 +59,10 @@ class TrainConfig:
     seed: int = 42
     device: str = ""                 # empty -> cuda if available
     max_batches: int = 0             # >0 limits batches per epoch (quick smoke tests)
-    resume: bool = False             # continue from out_dir/last_model.pth if it exists
+    
+    
+    resume: bool = False
+    amp: bool = True          # continue from out_dir/last_model.pth if it exists
 
 
 def confusion_matrix(pred: torch.Tensor, target: torch.Tensor, num_classes: int, ignore_index: int) -> torch.Tensor:
@@ -84,7 +87,7 @@ def run_epoch(model, loader, criterion, device, cfg, optimizer=None, scaler=None
     model.train(training)
     total_loss, n = 0.0, 0
     cm = torch.zeros(cfg.num_classes, cfg.num_classes, dtype=torch.long, device=device)
-    use_amp = device.type == "cuda"
+    use_amp = cfg.amp and device.type == "cuda"
     with torch.set_grad_enabled(training):
         for i, (imgs, masks) in enumerate(loader):
             if cfg.max_batches and i >= cfg.max_batches:
@@ -141,7 +144,9 @@ def train(cfg: TrainConfig) -> dict:
     criterion = CEDiceLoss(cfg.ce_weight, cfg.dice_weight, cfg.ignore_index)
     optimizer = torch.optim.Adam(model.parameters(), lr=cfg.lr, weight_decay=cfg.weight_decay)
     scheduler = torch.optim.lr_scheduler.ReduceLROnPlateau(optimizer, mode="max", factor=0.5, patience=3)
-    scaler = torch.amp.GradScaler(device.type, enabled=device.type == "cuda")
+    scaler = torch.amp.GradScaler(
+        device.type, enabled=cfg.amp and device.type == "cuda"
+    )
 
     print(f"Device: {device} | train patches: {len(train_ds)} | val patches: {len(val_ds)}")
     history, best_miou, best_epoch, stale, start = [], -1.0, 0, 0, 1
