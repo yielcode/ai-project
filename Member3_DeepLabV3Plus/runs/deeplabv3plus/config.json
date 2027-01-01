@@ -1,0 +1,22 @@
+{
+    "architecture": "DeepLabV3+",
+    "encoder": "ResNet-34",
+    "pretrained": "ImageNet",
+    "num_classes": 5,
+    "class_names": [
+        "vegetation",
+        "water",
+        "roads",
+        "buildings",
+        "bare_soil"
+    ],
+    "epochs": 50,
+    "batch_size": 4,
+    "learning_rate": 0.0001,
+    "weight_decay": 0.0,
+    "optimizer": "Adam",
+    "loss": "CrossEntropy + Dice",
+    "ignore_index": 255,
+    "early_stopping_patience": 10,
+    "seed": 42
+}
