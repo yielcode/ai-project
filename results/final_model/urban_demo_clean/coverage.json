@@ -1,0 +1,12 @@
+{
+    "class_percentages": {
+        "vegetation": 21.233367919921875,
+        "water": 0.5649566650390625,
+        "roads": 31.20880126953125,
+        "buildings": 44.52705383300781,
+        "bare_soil": 2.4658203125
+    },
+    "green_space_percentage": 21.233367919921875,
+    "impervious_surface_percentage": 75.73585510253906,
+    "total_valid_pixels": 262144
+}
