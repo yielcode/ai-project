@@ -278,7 +278,7 @@ with tab_analyze:
 
 with tab_compare:
     st.subheader("Compare areas")
-    st.caption("Validation images from two areas, each shown with its predicted segmentation and land-cover coverage.")
+    st.caption("Saved result comparisons: source image, ground-truth mask, and model prediction for each area.")
     trained_profiles = load_trained_area_profiles()
     if not trained_profiles.empty:
         history = pd.DataFrame(st.session_state.history)
@@ -288,14 +288,17 @@ with tab_compare:
             with column:
                 with st.expander(sample_name, expanded=True):
                     source_path = folder / "original.png"
+                    ground_truth_path = folder / "ground_truth.png"
                     prediction_path = folder / "prediction.png"
-                    if source_path.is_file() and prediction_path.is_file():
-                        source_col, mask_col = st.columns(2, gap="small")
+                    if source_path.is_file() and ground_truth_path.is_file() and prediction_path.is_file():
+                        source_col, truth_col, prediction_col = st.columns(3, gap="small")
                         source_col.image(Image.open(source_path), caption="Source image", use_container_width=True)
-                        mask_col.image(Image.open(prediction_path), caption="Predicted segmentation",
-                                       use_container_width=True)
+                        truth_col.image(Image.open(ground_truth_path), caption="Ground truth",
+                                        use_container_width=True)
+                        prediction_col.image(Image.open(prediction_path), caption="Model prediction",
+                                             use_container_width=True)
                     else:
-                        st.info("The saved source image or segmentation is missing.")
+                        st.info("One or more saved comparison images are missing.")
         selected_classes = st.multiselect("Choose classes to show", CLASS_NAMES, default=CLASS_NAMES)
         if selected_classes:
             long = comparison.melt(id_vars=["Location", "Image count"], value_vars=selected_classes,
