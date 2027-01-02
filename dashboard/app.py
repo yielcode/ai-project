@@ -242,12 +242,12 @@ apply_theme(dark_mode)
 
 with st.sidebar:
     with st.expander("Model settings"):
-        checkpoint = st.text_input("Model checkpoint", value=str(DEFAULT_CHECKPOINT),
-                                   help="Path to a trained U-Net .pth checkpoint.")
-        if checkpoint and Path(checkpoint).is_file():
-            st.success(f"Ready: {Path(checkpoint).name}")
+        model_choice = st.selectbox("Model", ["U-Net (ResNet-34)"], key="model_architecture")
+        checkpoint = DEFAULT_CHECKPOINT
+        if checkpoint.is_file():
+            st.success(f"Ready: {model_choice}")
         else:
-            st.warning("Select a valid checkpoint to analyze images.")
+            st.warning("The configured U-Net model is unavailable. Add its weights to the project to analyze images.")
     st.markdown("### Map legend")
     for name, color in CLASS_COLORS.items():
         st.markdown(f"<span style='display:inline-block;width:12px;height:12px;border-radius:3px;"

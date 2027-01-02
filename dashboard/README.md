@@ -7,8 +7,9 @@ pip install -r requirements.txt
 streamlit run dashboard/app.py
 ```
 
-The app defaults to `results/unet_resnet34/best_model.pth`. You can enter another
-trained U-Net checkpoint path in the sidebar. Upload PNG, JPEG, TIFF, or BMP satellite
+The sidebar offers the U-Net (ResNet-34) model; its checkpoint path is configured
+internally and is not shown to users. The app uses
+`results/unet_resnet34/best_model.pth`. Upload PNG, JPEG, TIFF, or BMP satellite
 images, give the batch a location name, and optionally save its latitude and longitude.
 The dashboard displays each original image beside its predicted five-class segmentation
 map and pixel coverage chart. Each result is timestamped, and the comparison tab shows
