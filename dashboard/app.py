@@ -5,7 +5,9 @@ import base64
 import io
 import json
 import sys
+from datetime import datetime
 from pathlib import Path
+from uuid import uuid4
 
 ROOT = Path(__file__).resolve().parents[1]
 PACKAGE_DIR = Path("D:/data/python-packages")
@@ -27,6 +29,7 @@ from utils.segmentation import CLASS_COLORS as MASK_COLORS, colorize_mask
 CLASS_NAMES = ["Vegetation", "Water", "Roads", "Buildings", "Bare soil"]
 CLASS_COLORS = {name: "#%02x%02x%02x" % MASK_COLORS[i] for i, name in enumerate(CLASS_NAMES)}
 DEFAULT_CHECKPOINT = ROOT / "results" / "unet_resnet34" / "best_model.pth"
+MODEL_HISTORY_FILE = ROOT / "results" / "unet_resnet34" / "history.csv"
 HERO_IMAGE = ROOT / "dashboard" / "assets" / "urban-green-hero.jpg"
 TRAINED_AREA_FILES = {
     "Area 1": ROOT / "results" / "final_model_bs4" / "rural",
@@ -100,7 +103,15 @@ def apply_theme(dark: bool) -> None:
     .table-wrap {{ overflow-x:auto; }}
     .table-wrap table {{ width:100%; border-collapse:collapse; background:{c['panel']}; color:{c['text']}; }}
     .table-wrap th, .table-wrap td {{ border:1px solid {c['border']}; padding:8px 12px; text-align:left; }}
+    [data-testid="stPlotlyChart"] {{ max-width:100%; }}
     .footer {{ border-top:1px solid {c['border']}; margin-top:56px; padding:28px 0; font-size:.9rem; }}
+    @media (max-width:900px) {{
+        .block-container {{ padding-left:1rem; padding-right:1rem; }}
+        div[data-testid="stHorizontalBlock"] {{ flex-wrap:wrap; gap:1rem; }}
+        div[data-testid="stHorizontalBlock"] > div[data-testid="column"] {{
+            flex:1 1 100% !important; width:100% !important; min-width:100% !important;
+        }}
+    }}
     @media (max-width:768px) {{ .banner {{ min-height:360px; }} .banner-card {{ padding:28px 20px; }} }}
     </style>""", unsafe_allow_html=True)
 
@@ -167,17 +178,40 @@ def load_trained_area_profiles() -> pd.DataFrame:
     return pd.DataFrame(rows, columns=[*CLASS_NAMES, "Location", "Image count"])
 
 
+def load_model_validation_metrics() -> tuple[pd.Series | None, str | None]:
+    """Return the best validation epoch from the model's saved training history."""
+    if not MODEL_HISTORY_FILE.is_file():
+        return None, None
+    try:
+        history = pd.read_csv(MODEL_HISTORY_FILE)
+        required = {"epoch", "val_miou", "val_pixel_acc", "val_loss"}
+        if history.empty or not required.issubset(history.columns):
+            return None, "The saved training history is missing required validation metrics."
+        row = history.loc[pd.to_numeric(history["val_miou"], errors="coerce").idxmax()]
+        return row, None
+    except (OSError, ValueError, pd.errors.ParserError) as exc:
+        return None, str(exc)
+
+
 def save_uploads(uploads, location: str, lat: float | None, lon: float | None, checkpoint: str):
     model_path = Path(checkpoint)
     model = get_model(str(model_path), model_path.stat().st_mtime)
     rows, results = [], []
     progress = st.progress(0, text="Segmenting images…")
+    analyzed_at = datetime.now().astimezone().isoformat(timespec="seconds")
     for index, upload in enumerate(uploads, start=1):
         original = Image.open(io.BytesIO(upload.getvalue())).convert("RGB")
         mask = predict_mask(model, original)
         coverage = summarize(mask)
-        rows.append({"Location": location.strip(), "Image": upload.name, "Latitude": lat, "Longitude": lon, **coverage})
-        results.append({"name": upload.name, "original": original.copy(), "mask": mask, "coverage": coverage})
+        result_id = str(uuid4())
+        rows.append({"Result ID": result_id, "Location": location.strip(), "Image": upload.name,
+                     "Analyzed at": analyzed_at,
+                     "Latitude": lat, "Longitude": lon, **coverage})
+        results.append({"name": upload.name, "original": original.copy(), "mask": mask,
+                        "coverage": coverage, "analyzed_at": analyzed_at})
+        st.session_state.uploaded_result_assets[result_id] = {
+            "original": original.copy(), "mask": mask.copy()
+        }
         progress.progress(index / len(uploads), text=f"Segmented {index} of {len(uploads)} images")
     progress.empty()
     st.session_state.history.extend(rows)
@@ -197,6 +231,7 @@ def style_chart(fig, dark: bool) -> None:
 st.session_state.setdefault("history", [])
 st.session_state.setdefault("latest_results", [])
 st.session_state.setdefault("latest_location", "")
+st.session_state.setdefault("uploaded_result_assets", {})
 
 with st.container(key="topbar"):
     brand_col, toggle_col = st.columns([5, 1], vertical_alignment="center")
@@ -218,6 +253,9 @@ with st.sidebar:
         st.markdown(f"<span style='display:inline-block;width:12px;height:12px;border-radius:3px;"
                     f"background:{color};margin-right:9px'></span>{name}", unsafe_allow_html=True)
     st.caption("Results and comparisons last for this app session.")
+    st.markdown("### Planning alerts")
+    green_alert = st.slider("Alert when green space is below (%)", 0, 100, 20)
+    hard_alert = st.slider("Alert when impervious surface is above (%)", 0, 100, 70)
 
 show_banner()
 tab_analyze, tab_compare = st.tabs(["🛰️  Analyze images", "📊  Compare locations"])
@@ -258,6 +296,7 @@ with tab_analyze:
         st.subheader(f"Latest results: {st.session_state.latest_location}")
         for result in st.session_state.latest_results:
             with st.expander(f"🖼️  {result['name']}", expanded=True):
+                st.caption(f"Analysis time: {result['analyzed_at']}")
                 image_col, map_col = st.columns(2, gap="medium")
                 image_col.image(result["original"], caption="Uploaded image", use_container_width=True)
                 map_col.image(colorize(result["mask"]), caption="Predicted land-cover map", use_container_width=True)
@@ -266,6 +305,16 @@ with tab_analyze:
                 metrics[0].metric("Green space", f"{result['coverage']['Vegetation']:.1f}%")
                 metrics[1].metric("Impervious surface", f"{result['coverage']['Impervious surface']:.1f}%")
                 metrics[2].metric("Water", f"{result['coverage']['Water']:.1f}%")
+                alerts = []
+                if result["coverage"]["Vegetation"] < green_alert:
+                    alerts.append(f"Green space is below your {green_alert}% planning threshold.")
+                if result["coverage"]["Impervious surface"] > hard_alert:
+                    alerts.append(f"Impervious surface is above your {hard_alert}% planning threshold.")
+                if alerts:
+                    for alert in alerts:
+                        st.warning(alert + " Review this location for greening or stormwater interventions.")
+                else:
+                    st.success("No planning threshold alerts for this image.")
                 chart_data = pd.DataFrame({"Class": CLASS_NAMES,
                                            "Coverage (%)": [result["coverage"][name] for name in CLASS_NAMES]})
                 fig = px.bar(chart_data, x="Coverage (%)", y="Class", orientation="h", color="Class",
@@ -278,53 +327,148 @@ with tab_analyze:
 
 with tab_compare:
     st.subheader("Compare areas")
-    st.caption("Saved result comparisons: source image, ground-truth mask, and model prediction for each area.")
+    st.markdown("### Model performance on validation data")
+    st.caption("Scores are from the full validation split at the epoch with the highest validation mIoU; they are not training-set scores.")
+    metric_row, metric_error = load_model_validation_metrics()
+    if metric_row is not None:
+        class_iou_columns = {
+            "iou_vegetation": "Vegetation", "iou_water": "Water", "iou_roads": "Roads",
+            "iou_buildings": "Buildings", "iou_bare_soil": "Bare soil",
+        }
+        f1_values = [2 * float(metric_row[column]) / (1 + float(metric_row[column]))
+                     for column in class_iou_columns
+                     if column in metric_row.index and pd.notna(metric_row[column])]
+        macro_f1 = float(np.mean(f1_values)) if f1_values else None
+        performance_cols = st.columns(5)
+        performance_cols[0].metric("Mean IoU (mIoU)", f"{float(metric_row['val_miou']):.1%}")
+        performance_cols[1].metric("Pixel accuracy", f"{float(metric_row['val_pixel_acc']):.1%}")
+        performance_cols[2].metric("Macro F1 (derived)", f"{macro_f1:.1%}" if macro_f1 is not None else "N/A")
+        performance_cols[3].metric("Validation loss", f"{float(metric_row['val_loss']):.4f}")
+        performance_cols[4].metric("Best epoch", f"{int(metric_row['epoch'])}")
+        iou_values = [{"Class": label, "IoU (%)": float(metric_row[column]) * 100}
+                      for column, label in class_iou_columns.items()
+                      if column in metric_row.index and pd.notna(metric_row[column])]
+        if iou_values:
+            class_scores = pd.DataFrame(iou_values)
+            class_scores["F1 (%)"] = 2 * class_scores["IoU (%)"] / (100 + class_scores["IoU (%)"]) * 100
+            score_col_iou, score_col_f1 = st.columns(2, gap="medium")
+            iou_fig = px.bar(class_scores, x="IoU (%)", y="Class", orientation="h",
+                             color="Class", color_discrete_map=CLASS_COLORS,
+                             hover_data={"IoU (%)": ":.1f"})
+            style_chart(iou_fig, dark_mode)
+            iou_fig.update_layout(showlegend=False, xaxis_range=[0, 100], xaxis_title="IoU (%)",
+                                  yaxis_title=None, height=300, margin=dict(l=0, r=12, t=8, b=4))
+            score_col_iou.plotly_chart(iou_fig, use_container_width=True, theme=None,
+                                       config={"displayModeBar": False})
+            f1_fig = px.bar(class_scores, x="F1 (%)", y="Class", orientation="h",
+                            color="Class", color_discrete_map=CLASS_COLORS,
+                            hover_data={"F1 (%)": ":.1f"})
+            style_chart(f1_fig, dark_mode)
+            f1_fig.update_layout(showlegend=False, xaxis_range=[0, 100], xaxis_title="F1 (%)",
+                                 yaxis_title=None, height=300, margin=dict(l=0, r=12, t=8, b=4))
+            score_col_f1.plotly_chart(f1_fig, use_container_width=True, theme=None,
+                                      config={"displayModeBar": False})
+        st.caption("Per-class F1 is derived from per-class IoU using F1 = 2 × IoU / (1 + IoU); macro F1 is the mean across classes. Precision and recall are not separately stored.")
+    elif metric_error:
+        st.warning(f"Could not load model validation metrics: {metric_error}")
+    else:
+        st.info("No model validation history was found.")
+
+    st.markdown("### Land-cover composition by sample area")
+    st.caption("Class coverage percentages are calculated from predicted land-cover pixels in each saved sample.")
     trained_profiles = load_trained_area_profiles()
-    if not trained_profiles.empty:
-        history = pd.DataFrame(st.session_state.history)
-        comparison = trained_profiles
-        image_columns = st.columns(2, gap="medium")
-        for column, (sample_name, folder) in zip(image_columns, TRAINED_AREA_FILES.items()):
-            with column:
+    history = pd.DataFrame(st.session_state.history)
+    trained_col, uploaded_col = st.columns(2, gap="large")
+    with trained_col:
+        st.markdown("#### Trained sample comparison")
+        st.caption("Saved samples with source image, ground truth, and model prediction.")
+        if not trained_profiles.empty:
+            for sample_name, folder in TRAINED_AREA_FILES.items():
                 with st.expander(sample_name, expanded=True):
                     source_path = folder / "original.png"
                     ground_truth_path = folder / "ground_truth.png"
                     prediction_path = folder / "prediction.png"
                     if source_path.is_file() and ground_truth_path.is_file() and prediction_path.is_file():
                         source_col, truth_col, prediction_col = st.columns(3, gap="small")
-                        source_col.image(Image.open(source_path), caption="Source image", use_container_width=True)
+                        source_col.image(Image.open(source_path), caption="Source", use_container_width=True)
                         truth_col.image(Image.open(ground_truth_path), caption="Ground truth",
                                         use_container_width=True)
-                        prediction_col.image(Image.open(prediction_path), caption="Model prediction",
+                        prediction_col.image(Image.open(prediction_path), caption="Prediction",
                                              use_container_width=True)
                     else:
                         st.info("One or more saved comparison images are missing.")
-        selected_classes = st.multiselect("Choose classes to show", CLASS_NAMES, default=CLASS_NAMES)
-        if selected_classes:
-            long = comparison.melt(id_vars=["Location", "Image count"], value_vars=selected_classes,
-                                   var_name="Class", value_name="Average coverage (%)")
-            fig = px.bar(long, x="Location", y="Average coverage (%)", color="Class", barmode="group",
-                         color_discrete_map=CLASS_COLORS,
-                         hover_data={"Image count": True, "Average coverage (%)": ":.2f"})
-            style_chart(fig, dark_mode)
-            fig.update_layout(yaxis_range=[0, 100], legend_title_text="Land cover", margin=dict(l=0, r=0, t=18, b=0))
-            st.plotly_chart(fig, use_container_width=True, theme=None)
-        table = comparison[["Location", "Image count", *CLASS_NAMES]].to_html(
-            index=False, border=0, float_format=lambda v: f"{v:.2f}%")
-        st.markdown(f"<div class='table-wrap'>{table}</div>", unsafe_allow_html=True)
-        if not history.empty and {"Latitude", "Longitude"}.issubset(history.columns):
-            mapped = history.dropna(subset=["Latitude", "Longitude"]).drop_duplicates("Location")
+            selected_classes = st.multiselect("Classes to compare", CLASS_NAMES, default=CLASS_NAMES,
+                                              key="trained_classes")
+            if selected_classes:
+                long = trained_profiles.melt(id_vars=["Location", "Image count"],
+                                             value_vars=selected_classes,
+                                             var_name="Class", value_name="Coverage (%)")
+                fig = px.bar(long, x="Location", y="Coverage (%)", color="Class", barmode="group",
+                             color_discrete_map=CLASS_COLORS,
+                             hover_data={"Image count": True, "Coverage (%)": ":.2f"})
+                style_chart(fig, dark_mode)
+                fig.update_layout(yaxis_range=[0, 100], legend_title_text="Land cover",
+                                  height=320, margin=dict(l=0, r=0, t=18, b=0))
+                st.plotly_chart(fig, use_container_width=True, theme=None)
+            table = trained_profiles[["Location", "Image count", *CLASS_NAMES]].to_html(
+                index=False, border=0, float_format=lambda value: f"{value:.2f}%")
+            st.markdown(f"<div class='table-wrap'>{table}</div>", unsafe_allow_html=True)
+        else:
+            st.info("No saved trained-area coverage profiles were found.")
+
+    with uploaded_col:
+        st.markdown("#### User-uploaded assessments")
+        st.caption("Results from images analyzed during this app session.")
+        if not history.empty:
+            st.dataframe(history[["Analyzed at", "Location", "Image", "Vegetation",
+                                  "Impervious surface", "Water"]],
+                         use_container_width=True, hide_index=True)
+            st.markdown("##### Uploaded images and predictions")
+            for _, assessment in history.iterrows():
+                result_id = assessment.get("Result ID")
+                assets = st.session_state.uploaded_result_assets.get(result_id)
+                if assets is None:
+                    continue
+                title = f"{assessment['Location']} · {assessment['Image']} · {assessment['Analyzed at']}"
+                with st.expander(title):
+                    source_col, prediction_col = st.columns(2, gap="small")
+                    source_col.image(assets["original"], caption="Uploaded image",
+                                     use_container_width=True)
+                    prediction_col.image(colorize(assets["mask"]), caption="Predicted segmentation",
+                                         use_container_width=True)
+            st.markdown("##### Uploaded locations")
+            mapped = history.dropna(subset=["Latitude", "Longitude"]).drop_duplicates(
+                "Location", keep="last")
             if not mapped.empty:
-                st.markdown("#### Locations on the map")
                 st.map(mapped.rename(columns={"Latitude": "lat", "Longitude": "lon"}),
                        latitude="lat", longitude="lon")
-        if st.button("Clear session comparison"):
-            st.session_state.history = []
-            st.session_state.latest_results = []
-            st.session_state.latest_location = ""
-            st.rerun()
-    else:
-        st.info("No saved trained-area coverage profiles were found.")
+            else:
+                st.info("Add coordinates during image analysis to map uploaded assessments.")
+            if history["Analyzed at"].nunique() > 1:
+                trend = history.copy()
+                trend["Analyzed at"] = pd.to_datetime(trend["Analyzed at"], errors="coerce")
+                trend = trend.dropna(subset=["Analyzed at"])
+                trend = (trend.groupby(["Analyzed at", "Location"], as_index=False)
+                         [["Vegetation", "Impervious surface"]].mean().sort_values("Analyzed at"))
+                if not trend.empty:
+                    st.markdown("##### Uploaded assessment trends")
+                    st.caption("Images analyzed together are averaged into one point per location and time.")
+                    trend_fig = px.line(trend, x="Analyzed at",
+                                        y=["Vegetation", "Impervious surface"],
+                                        color_discrete_sequence=[CLASS_COLORS["Vegetation"], "#e76f51"],
+                                        markers=True, hover_data=["Location"])
+                    style_chart(trend_fig, dark_mode)
+                    trend_fig.update_layout(yaxis_title="Coverage (%)", legend_title_text="Measure",
+                                            height=320, margin=dict(l=0, r=0, t=12, b=0))
+                    st.plotly_chart(trend_fig, use_container_width=True, theme=None)
+            if st.button("Clear uploaded assessments", key="clear_uploaded_assessments"):
+                st.session_state.history = []
+                st.session_state.latest_results = []
+                st.session_state.latest_location = ""
+                st.session_state.uploaded_result_assets = {}
+                st.rerun()
+        else:
+            st.info("No user-uploaded assessments yet. Analyze an image to see it here.")
 
 st.markdown("<div class='footer'>GreenScan: satellite land-cover assessment. "
             "Results are model estimates and should be checked before use.</div>", unsafe_allow_html=True)
