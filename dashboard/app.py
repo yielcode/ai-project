@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import base64
 import io
+import json
 import sys
 from pathlib import Path
 
@@ -27,8 +28,13 @@ CLASS_NAMES = ["Vegetation", "Water", "Roads", "Buildings", "Bare soil"]
 CLASS_COLORS = {name: "#%02x%02x%02x" % MASK_COLORS[i] for i, name in enumerate(CLASS_NAMES)}
 DEFAULT_CHECKPOINT = ROOT / "results" / "unet_resnet34" / "best_model.pth"
 HERO_IMAGE = ROOT / "dashboard" / "assets" / "urban-green-hero.jpg"
+TRAINED_AREA_FILES = {
+    "Area 1": ROOT / "results" / "final_model_bs4" / "rural",
+    "Area 2": ROOT / "results" / "final_model_bs4" / "urban",
+}
 
-st.set_page_config(page_title="GreenScan | Land Cover Dashboard", page_icon="🌿", layout="wide")
+st.set_page_config(page_title="GreenScan | Land Cover Dashboard", page_icon="🌿", layout="wide",
+                   initial_sidebar_state="collapsed")
 
 
 def theme_colors(dark: bool) -> dict[str, str]:
@@ -41,9 +47,19 @@ def theme_colors(dark: bool) -> dict[str, str]:
 
 def apply_theme(dark: bool) -> None:
     c = theme_colors(dark)
+    if HERO_IMAGE.is_file():
+        image_data = base64.b64encode(HERO_IMAGE.read_bytes()).decode("ascii")
+        background_image = f"url('data:image/jpeg;base64,{image_data}')"
+    else:
+        background_image = "linear-gradient(135deg,#1f6f50,#2a6f97 55%,#3f3fe8)"
     st.markdown(f"""<style>
     :root {{ color-scheme: {'dark' if dark else 'light'}; }}
-    .stApp, [data-testid="stAppViewContainer"], [data-testid="stMain"] {{ background:{c['page']}; color:{c['text']}; }}
+    .stApp {{ position:relative; background:{c['page']}; color:{c['text']}; }}
+    .stApp::before {{ content:""; position:fixed; inset:-12px; z-index:0; pointer-events:none;
+        background-image:{background_image}; background-size:cover; background-position:center;
+        filter:blur(8px); opacity:.22; }}
+    [data-testid="stAppViewContainer"], [data-testid="stMain"] {{ background:transparent; color:{c['text']}; }}
+    .stApp > * {{ position:relative; z-index:1; }}
     [data-testid="stHeader"] {{ background:transparent; }}
     .block-container {{ padding-top:3.5rem; max-width:1400px; }}
     [data-testid="stSidebar"], [data-testid="stSidebarContent"] {{ background:{c['panel']}; }}
@@ -132,6 +148,23 @@ def summarize(mask: np.ndarray) -> dict[str, float]:
         "Impervious surface": float(coverage["impervious_surface_percentage"]),
         "Valid pixels": int(coverage["total_valid_pixels"]),
     }
+
+
+def load_trained_area_profiles() -> pd.DataFrame:
+    """Load saved sample coverage profiles used for the area comparison."""
+    rows = []
+    for label, folder in TRAINED_AREA_FILES.items():
+        path = folder / "coverage.json"
+        if not path.is_file():
+            continue
+        with path.open(encoding="utf-8") as file:
+            coverage = json.load(file)
+        class_percentages = coverage.get("class_percentages", {})
+        if all(name.lower().replace(" ", "_") in class_percentages for name in CLASS_NAMES):
+            row = {name: float(class_percentages[name.lower().replace(" ", "_")]) for name in CLASS_NAMES}
+            row.update({"Location": label, "Image count": 1})
+            rows.append(row)
+    return pd.DataFrame(rows, columns=[*CLASS_NAMES, "Location", "Image count"])
 
 
 def save_uploads(uploads, location: str, lat: float | None, lon: float | None, checkpoint: str):
@@ -244,12 +277,25 @@ with tab_analyze:
                 st.caption(f"Coverage calculated from {result['coverage']['Valid pixels']:,} valid pixels.")
 
 with tab_compare:
-    st.subheader("Compare locations")
-    st.caption("Average land-cover percentages from analyses in this session.")
-    if st.session_state.history:
+    st.subheader("Compare areas")
+    st.caption("Validation images from two areas, each shown with its predicted segmentation and land-cover coverage.")
+    trained_profiles = load_trained_area_profiles()
+    if not trained_profiles.empty:
         history = pd.DataFrame(st.session_state.history)
-        comparison = history.groupby("Location", as_index=False)[CLASS_NAMES].mean()
-        comparison["Image count"] = history.groupby("Location")["Image"].count().reindex(comparison["Location"]).to_numpy()
+        comparison = trained_profiles
+        image_columns = st.columns(2, gap="medium")
+        for column, (sample_name, folder) in zip(image_columns, TRAINED_AREA_FILES.items()):
+            with column:
+                with st.expander(sample_name, expanded=True):
+                    source_path = folder / "original.png"
+                    prediction_path = folder / "prediction.png"
+                    if source_path.is_file() and prediction_path.is_file():
+                        source_col, mask_col = st.columns(2, gap="small")
+                        source_col.image(Image.open(source_path), caption="Source image", use_container_width=True)
+                        mask_col.image(Image.open(prediction_path), caption="Predicted segmentation",
+                                       use_container_width=True)
+                    else:
+                        st.info("The saved source image or segmentation is missing.")
         selected_classes = st.multiselect("Choose classes to show", CLASS_NAMES, default=CLASS_NAMES)
         if selected_classes:
             long = comparison.melt(id_vars=["Location", "Image count"], value_vars=selected_classes,
@@ -260,19 +306,22 @@ with tab_compare:
             style_chart(fig, dark_mode)
             fig.update_layout(yaxis_range=[0, 100], legend_title_text="Land cover", margin=dict(l=0, r=0, t=18, b=0))
             st.plotly_chart(fig, use_container_width=True, theme=None)
-        table = comparison.to_html(index=False, border=0, float_format=lambda v: f"{v:.2f}%")
+        table = comparison[["Location", "Image count", *CLASS_NAMES]].to_html(
+            index=False, border=0, float_format=lambda v: f"{v:.2f}%")
         st.markdown(f"<div class='table-wrap'>{table}</div>", unsafe_allow_html=True)
-        mapped = history.dropna(subset=["Latitude", "Longitude"]).drop_duplicates("Location")
-        if not mapped.empty:
-            st.markdown("#### Locations on the map")
-            st.map(mapped.rename(columns={"Latitude": "lat", "Longitude": "lon"}), latitude="lat", longitude="lon")
+        if not history.empty and {"Latitude", "Longitude"}.issubset(history.columns):
+            mapped = history.dropna(subset=["Latitude", "Longitude"]).drop_duplicates("Location")
+            if not mapped.empty:
+                st.markdown("#### Locations on the map")
+                st.map(mapped.rename(columns={"Latitude": "lat", "Longitude": "lon"}),
+                       latitude="lat", longitude="lon")
         if st.button("Clear session comparison"):
             st.session_state.history = []
             st.session_state.latest_results = []
             st.session_state.latest_location = ""
             st.rerun()
     else:
-        st.info("No comparisons yet. Analyze an image first, then your location results will appear here.")
+        st.info("No saved trained-area coverage profiles were found.")
 
 st.markdown("<div class='footer'>GreenScan: satellite land-cover assessment. "
             "Results are model estimates and should be checked before use.</div>", unsafe_allow_html=True)
